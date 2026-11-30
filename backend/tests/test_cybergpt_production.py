@@ -194,6 +194,23 @@ def test_admission_rechecks_bytes_even_if_hash_cache_claims_success(source_page,
     assert not documents
 
 
+def test_canonical_source_page_is_cached_after_verified_admission(source_page, monkeypatch):
+    production._SOURCE_PAGE_CACHE.clear()
+    production._SOURCE_BYTES_CACHE.clear()
+    calls = []
+    original = production._cached_source_page
+    def counted(actual_hash, page, public, suffix, raw):
+        calls.append(actual_hash)
+        return original(actual_hash, page, public, suffix, raw)
+    monkeypatch.setattr(production, "_cached_source_page", counted)
+    _, documents, _ = production.retrieve("Explain zero trust", 1)
+    cache_size_after_first = len(production._SOURCE_PAGE_CACHE)
+    _, repeated_documents, _ = production.retrieve("Explain zero trust", 1)
+    assert documents and repeated_documents
+    assert len(calls) == 2
+    assert len(production._SOURCE_PAGE_CACHE) == cache_size_after_first
+
+
 def test_opt_in_readiness_details_do_not_change_default_contract_or_enable_flag(db_session, monkeypatch):
     from fastapi import FastAPI
     from fastapi.testclient import TestClient

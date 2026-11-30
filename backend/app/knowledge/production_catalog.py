@@ -23,6 +23,10 @@ BACKEND = Path(__file__).resolve().parents[2]
 PUBLIC_ROOT = BACKEND / "knowledge_base"
 SOURCE_MANIFEST = BACKEND / "knowledge_sources.json"
 MAX_FILE_BYTES = 20 * 1024 * 1024
+_SOURCE_PAGE_CACHE = {}
+_SOURCE_PAGE_CACHE_MAX = 64
+_SOURCE_BYTES_CACHE = {}
+_SOURCE_BYTES_CACHE_MAX = 10
 
 
 def empty_catalog():
@@ -73,12 +77,37 @@ def _fold(text):
     return re.sub(r"\s+", " ", normalize(text)).strip()
 
 
-def _source_page(path, page, public, expected_hash):
+def _read_verified_source(path, expected_hash):
+    stat = path.stat()
+    cache_key = (str(path), stat.st_mtime_ns, stat.st_size)
+    cached = _SOURCE_BYTES_CACHE.get(cache_key)
+    if cached is not None:
+        raw, actual_hash = cached
+        if actual_hash == expected_hash:
+            return raw
     with path.open("rb") as stream:
         raw = stream.read(MAX_FILE_BYTES + 1)
-    if len(raw) > MAX_FILE_BYTES or sha256(raw).hexdigest() != expected_hash:
+    actual_hash = sha256(raw).hexdigest()
+    if len(raw) > MAX_FILE_BYTES or actual_hash != expected_hash:
         raise ValueError("Source bytes changed during admission.")
-    if path.suffix.lower() == ".pdf":
+    if len(_SOURCE_BYTES_CACHE) >= _SOURCE_BYTES_CACHE_MAX:
+        _SOURCE_BYTES_CACHE.pop(next(iter(_SOURCE_BYTES_CACHE)))
+    _SOURCE_BYTES_CACHE[cache_key] = (raw, actual_hash)
+    return raw
+
+
+def _source_page(path, page, public, expected_hash):
+    raw = _read_verified_source(path, expected_hash)
+    actual_hash = expected_hash
+    return _cached_source_page(actual_hash, page, public, path.suffix.lower(), raw)
+
+
+def _cached_source_page(actual_hash, page, public, suffix, raw):
+    cache_key = (actual_hash, page, public)
+    cached = _SOURCE_PAGE_CACHE.get(cache_key)
+    if cached is not None:
+        return cached
+    if suffix == ".pdf":
         with fitz.open(stream=raw, filetype="pdf") as pdf:
             if not 0 <= page < len(pdf):
                 raise ValueError("Invalid source page.")
@@ -87,11 +116,11 @@ def _source_page(path, page, public, expected_hash):
     else:
         if page != 0:
             raise ValueError("Invalid source page.")
-        if path.suffix.lower() == ".txt":
+        if suffix == ".txt":
             full = raw.decode("utf-8")
             if len(full) > 512000:
                 raise ValueError("Upload text exceeds quotation bound.")
-        elif path.suffix.lower() == ".docx":
+        elif suffix == ".docx":
             with zipfile.ZipFile(BytesIO(raw)) as archive:
                 if sum(info.file_size for info in archive.infolist()) > 2_000_000:
                     raise ValueError("Expanded document exceeds quotation bound.")
@@ -103,7 +132,11 @@ def _source_page(path, page, public, expected_hash):
     if public:
         clean = lambda text: SPACE_NORMALIZATION.sub(" ", DASH_NORMALIZATION.sub("-", text))
         full, blocks = clean(full), [clean(block) for block in blocks]
-    return full, [normalize(block) for block in blocks if 40 <= len(normalize(block)) <= 1900][:24]
+    result = full, [normalize(block) for block in blocks if 40 <= len(normalize(block)) <= 1900][:24]
+    if len(_SOURCE_PAGE_CACHE) >= _SOURCE_PAGE_CACHE_MAX:
+        _SOURCE_PAGE_CACHE.pop(next(iter(_SOURCE_PAGE_CACHE)))
+    _SOURCE_PAGE_CACHE[cache_key] = result
+    return result
 
 
 def retrieve(question, actor):

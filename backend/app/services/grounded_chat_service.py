@@ -7,8 +7,10 @@ from concurrent.futures import ThreadPoolExecutor
 import json
 import re
 import threading
+import time
 
 from app.core.config import settings
+from app.core.logger import logger
 from app.core.credential_privacy import MASK, credential_candidates, folded, redact_credentials
 from app.knowledge.claim_verifier import VerifiedAnswer, quotation_answer, instruction_like
 from app.knowledge.evidence import collect_evidence
@@ -18,7 +20,7 @@ from app.rag.retrieval_context import RetrievalContext
 from app.rag.retriever import HybridRetriever
 from app.services.llm.provider_factory import ProviderFactory
 
-RETRIEVAL_TIMEOUT = 5.0
+RETRIEVAL_TIMEOUT = 12.0
 GENERATION_TIMEOUT = 10.0
 PROVIDER_TIMEOUT = 6.0
 MAX_PROMPT_CHARACTERS = 24000
@@ -173,11 +175,17 @@ class GroundedChatService:
         if instruction_like(question):
             return response(failure("unsafe_evidence", "instruction_like_request"), {})
         try:
+            retrieval_started = time.monotonic()
             catalog, documents, metrics = await bounded_call(
                 lambda: retrieve(question, user_id), RETRIEVAL_TIMEOUT)
         except (asyncio.TimeoutError, CapacityExceeded):
+            logger.warning("cybergpt_retrieval_stage=timeout_or_capacity elapsed_ms=%.1f",
+                           (time.monotonic() - retrieval_started) * 1000)
             return response(failure("retrieval_failure", "retrieval_timeout_or_capacity"), {})
-        except Exception:
+        except Exception as error:
+            logger.warning("cybergpt_retrieval_stage=exception elapsed_ms=%.1f exception_type=%s",
+                           (time.monotonic() - retrieval_started) * 1000,
+                           type(error).__name__)
             return response(failure("retrieval_failure", "retrieval_unavailable"), {})
         if catalog is None:
             return response(failure("retrieval_failure", "approved_corpus_unavailable"), metrics)
