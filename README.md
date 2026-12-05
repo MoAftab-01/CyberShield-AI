@@ -80,8 +80,8 @@ The repository bundles 11 PDFs. CyberGPT v2 admits ten hash-pinned primary refer
 
 ### CyberGPT 2.0 activation
 
-`CYBERGPT_V2_ENABLED` remains false until release approval. When enabled, tools
-remain deterministic-first; greetings do not invoke retrieval or Groq. Knowledge
+CyberGPT 2.0 was activated in production on 30 November 2026. Tools remain
+deterministic-first; greetings do not invoke retrieval or Groq. Knowledge
 questions use the existing hybrid index. Retrieved passages must match the bytes
 of an approved bundled PDF or the authenticated caller's own upload. Complete
 PDF text blocks/paragraphs become request-local canonical evidence; no new stored
@@ -102,8 +102,9 @@ The chat UI preserves Markdown, safe links, cancellation, retry and history.
 After an approved release, `/ready?details=true` reports the enabled flag, provider,
 model, approved-source availability and shared-index availability without secrets.
 Default `/ready` behavior is unchanged. Live CVE flags remain enabled as configured;
-only `CYBERGPT_V2_ENABLED=true` is needed for this activation, with no catalog path
-or migration required. Explicit operator catalog manifests remain supported.
+`CYBERGPT_V2_ENABLED=true` is required for this activation, with no catalog path or
+migration required. Production cold starts ensure the shared RAG index is built or
+current before retrieval. Explicit operator catalog manifests remain supported.
 
 ## Evaluation
 
