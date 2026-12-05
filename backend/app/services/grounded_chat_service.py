@@ -20,7 +20,7 @@ from app.rag.retrieval_context import RetrievalContext
 from app.rag.retriever import HybridRetriever
 from app.services.llm.provider_factory import ProviderFactory
 
-RETRIEVAL_TIMEOUT = 12.0
+RETRIEVAL_TIMEOUT = 30.0
 GENERATION_TIMEOUT = 10.0
 PROVIDER_TIMEOUT = 6.0
 MAX_PROMPT_CHARACTERS = 24000

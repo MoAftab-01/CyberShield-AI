@@ -140,6 +140,8 @@ def _cached_source_page(actual_hash, page, public, suffix, raw):
 
 
 def retrieve(question, actor):
+    from app.services.knowledge_base_service import KnowledgeBaseService
+    KnowledgeBaseService.ensure_index()
     found, metrics = HybridRetriever.search_with_metrics(question, top_k=8, user_id=actor)
     catalog = empty_catalog()
     if not found:
