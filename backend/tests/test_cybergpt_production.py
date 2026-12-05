@@ -194,6 +194,15 @@ def test_admission_rechecks_bytes_even_if_hash_cache_claims_success(source_page,
     assert not documents
 
 
+def test_production_retrieval_waits_for_shared_index_readiness(source_page, monkeypatch):
+    from app.services.knowledge_base_service import KnowledgeBaseService
+    calls = []
+    monkeypatch.setattr(KnowledgeBaseService, "ensure_index",
+                        classmethod(lambda cls: calls.append("ensure") or {"status": "existing"}))
+    catalog, documents, _ = production.retrieve("Explain zero trust", 1)
+    assert documents and calls == ["ensure"]
+
+
 def test_canonical_source_page_is_cached_after_verified_admission(source_page, monkeypatch):
     production._SOURCE_PAGE_CACHE.clear()
     production._SOURCE_BYTES_CACHE.clear()
